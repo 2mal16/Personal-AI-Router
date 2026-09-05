@@ -5,6 +5,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EngineDisplayNames, EngineTypes } from '@/shared/constants/engines'
+import { EngineCapabilities } from '@/ui/constants/engine-capabilities'
 import type { EngineType } from '@/shared/types/engines'
 import { ModelManager } from '@/ui/components/ModelManager/ModelManager'
 import { ModelSection } from '@/ui/components/ModelManager/ModelSection'
@@ -13,6 +14,10 @@ import type { EngineProgress, ModelItemStatus } from '@/shared/types/engines'
 import type { BackendInfo, ModelItem } from '@/ui/types/engine-info'
 import { useEngineProgressStore } from '@/ui/stores/engine-progress.store'
 import { usePendingActionsStore } from '@/ui/stores/pending-actions.store'
+
+// llama-swap is externally managed: PAIR offers it no model lifecycle or
+// downloads, which llama-swap.test.ts covers.
+const managedEngines = EngineTypes.filter(engine => !EngineCapabilities[engine].externallyManaged)
 
 function cachedModel(): ModelItem {
     return {
@@ -50,7 +55,7 @@ afterEach(() => {
     usePendingActionsStore.getState().cleanup()
 })
 
-describe.each(EngineTypes)('%s model visibility', engineType => {
+describe.each(managedEngines)('%s model visibility', engineType => {
     it('shows unavailable guidance for an unknown running inventory', () => {
         const html = renderToStaticMarkup(
             createElement(ModelManager, {

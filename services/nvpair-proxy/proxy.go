@@ -850,6 +850,9 @@ type candidate struct {
 	localInventoryKnown bool
 	availableModels     []string
 
+	// engine names which engine behind the facade this candidate reaches; empty
+	// means the facade's own. It is attribution only, never part of routing.
+	engine   string
 	id       string
 	url      *url.URL
 	peerUUID string
@@ -1394,9 +1397,13 @@ func (f *facade) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	if isInf && model != "" {
 		createdMs := start.UnixMilli()
 		wl = &Workload{
-			ID:        reqID,
-			Model:     model,
-			Engine:    f.profile.Name,
+			ID:    reqID,
+			Model: model,
+			// Fixed here, not re-pointed on failover: the broker's workload store
+			// keys on the engine, so changing it mid-flight would orphan the
+			// queued record under the old one. Candidates are ordered by now,
+			// so the first is the engine this request is dispatched to first.
+			Engine:    candidates[0].engineName(f.profile.Name),
 			RunID:     p.runID,
 			State:     "queued",
 			CreatedAt: createdMs,
@@ -2120,6 +2127,12 @@ func (f *facade) resolveCandidates(model string) []candidate {
 			return
 		}
 		peerUUID := ""
+		// engine names which local endpoint actually answered for self; a peer
+		// is attributed from its advertised per-engine inventory instead.
+		engine := ""
+		// extra holds this node's remaining local engines, appended after the
+		// preferred one so the profile's first engine still leads the order.
+		var extra []candidate
 		switch {
 		case n.Local:
 			// Engine-manager's immediate inventory is this node's own capability.
@@ -2128,12 +2141,25 @@ func (f *facade) resolveCandidates(model string) []candidate {
 			// it from the explicit local backend — the loopback engine — rather
 			// than dialing our own mTLS ingress, which would recurse. Ranking
 			// still used this node's real (discovered) model list above.
-			lb, ok := f.localBackendTarget()
-			if !ok {
+			localCandidates := f.localEngineCandidates(model)
+			if len(localCandidates) == 0 {
 				slog.Debug("resolveCandidates: no local backend for self", "node_id", n.ID)
 				return
 			}
-			u = lb
+			u = localCandidates[0].url
+			engine = localCandidates[0].engine
+			// With no model named — an aggregate model list, or an inference
+			// body that omits one — every local engine is a candidate, so the
+			// list covers all of them and failover can reach the others.
+			if model == "" {
+				for _, local := range localCandidates[1:] {
+					if isSelfTarget(local.url, selfPort) || isAnyAliasSelfTarget(local.url, aliasBoundAddresses) {
+						continue
+					}
+					local.id = n.ID
+					extra = append(extra, local)
+				}
+			}
 		case p.mesh.HasPin(n.ClusterUUID):
 			// Reach this peer's proxy over mTLS using its current pin. Relay-fed
 			// remote records have already passed pinned-and-trusted admission;
@@ -2166,13 +2192,24 @@ func (f *facade) resolveCandidates(model string) []candidate {
 		if f.profile.LoadOnRequest {
 			availableModels = append([]string{}, n.Models...)
 		}
+		if engine == "" {
+			engine = n.engineForModel(f.profile.localEngineNames(), model)
+		}
 		out = append(out, candidate{
 			localInventoryKnown: n.Local && f.profile.LoadOnRequest,
 			availableModels:     availableModels,
 			id:                  n.ID,
 			url:                 u,
 			peerUUID:            peerUUID,
+			engine:              engine,
 		})
+		for _, local := range extra {
+			if seenHost[local.url.Host] {
+				continue
+			}
+			seenHost[local.url.Host] = true
+			out = append(out, local)
+		}
 	}
 
 	// Capability has already been enforced. An eligible explicit selection wins,
@@ -2787,7 +2824,10 @@ func subscribedToNode(p engineProfile, n noderec.DirectoryNode) (Node, bool) {
 		// a model that a dual-engine node serves solely via LM Studio isn't
 		// accepted as an Ollama owner here (falls back to the union for a peer
 		// that sends no attribution — see DirectoryNode.EngineModels).
-		Models: append([]string(nil), n.EngineModels(p.Name)...),
+		Models: p.nodeModels(n),
+		// Kept per engine so a request can be attributed to the engine that
+		// actually serves its model.
+		ModelsByEngine: n.ModelsByEngine,
 	}, true
 }
 
@@ -3078,7 +3118,7 @@ func (p *Proxy) handleMessage(msg *Message) {
 		// would point one engine's ingress and self-candidate at the other
 		// engine's port — and the old log line, which echoed the payload,
 		// would have named the wrong engine and hidden the cross-wire.
-		if b.Engine != "" && b.Engine != engine {
+		if b.Engine != "" && !slices.Contains(f.profile.localEngineNames(), b.Engine) {
 			p.codec.RespondError(msg.ID, -32602, fmt.Sprintf(
 				"params name engine %q but the request is addressed to %q", b.Engine, engine))
 			return
@@ -3088,7 +3128,7 @@ func (p *Proxy) handleMessage(msg *Message) {
 			return
 		}
 		slog.Info("local backend updated",
-			"engine", f.profile.Name, "host", b.Host, "port", b.Port, "healthy", b.Healthy)
+			"engine", f.profile.Name, "backend", b.Engine, "host", b.Host, "port", b.Port, "healthy", b.Healthy)
 		if err := p.codec.Respond(msg.ID, map[string]bool{"ok": true}); err != nil {
 			log.Printf("failed to respond to node/set-local-backend: %v", err)
 		}

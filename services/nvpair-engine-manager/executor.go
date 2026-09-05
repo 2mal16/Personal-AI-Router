@@ -35,9 +35,12 @@ const (
 // EngineStatus is the snapshot returned by engine:status and
 // engine:get-installed.
 type EngineStatus struct {
-	Engine      string `json:"engine"`
-	DisplayName string `json:"display_name"`
-	Installed   bool   `json:"installed"`
+	// ExternallyManaged marks an engine PAIR observes but never starts, stops,
+	// installs or changes (runtime.mode "external", e.g. llama-swap).
+	ExternallyManaged bool   `json:"externally_managed,omitempty"`
+	Engine            string `json:"engine"`
+	DisplayName       string `json:"display_name"`
+	Installed         bool   `json:"installed"`
 	// Enabled records ON intent independently of process residency.
 	Enabled bool `json:"enabled"`
 	Running bool `json:"running"`

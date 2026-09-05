@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BannerProps, ButtonProps, DropdownProps } from '@nvidia/foundations-react-core'
 import { EngineDisplayNames, EngineTypes } from '@/shared/constants/engines'
+import { EngineCapabilities } from '@/ui/constants/engine-capabilities'
 import type { EngineProcessStatus, EngineType, ModelItemStatus } from '@/shared/types/engines'
 import type { BackendInfo } from '@/ui/types/engine-info'
 import type { IEngineApi } from '@/ui/api/engine-api'
@@ -15,6 +16,10 @@ import type { ModelHubModal } from '@/ui/components/ModelHub/ModelHubModal'
 import { ModelManager } from '@/ui/components/ModelManager/ModelManager'
 import { useEngineProgressStore } from '@/ui/stores/engine-progress.store'
 import { usePendingActionsStore } from '@/ui/stores/pending-actions.store'
+
+// llama-swap is externally managed: PAIR offers it no model lifecycle or
+// downloads, which llama-swap.test.ts covers.
+const managedEngines = EngineTypes.filter(engine => !EngineCapabilities[engine].externallyManaged)
 
 // Keep React state and the model components real. Replace library presentation
 // and network-backed dialogs with native controls so assertions cover the
@@ -184,7 +189,7 @@ async function click(label: string) {
     await act(() => button(label).click())
 }
 
-describe.each(EngineTypes)('%s model lifecycle controls', engine => {
+describe.each(managedEngines)('%s model lifecycle controls', engine => {
     it.each<EngineProcessStatus>(['stopped', 'stopping'])(
         'forgets an open catalog after %s, so restarting does not reopen it',
         async status => {
