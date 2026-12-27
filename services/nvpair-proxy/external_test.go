@@ -75,8 +75,8 @@ func TestSubscribedLlamaSwapModelsDoNotIncludeOllama(t *testing.T) {
 
 func TestExternalPeerIngressPreservesStreamingAndTrust(t *testing.T) {
 	clusterDir := t.TempDir()
-	clustertrusttest.Join(t, clusterDir, "test-cluster", "self", "peer")
-	raw, err := os.ReadFile(filepath.Join(clusterDir, "trusted", "peer.json"))
+	clustertrusttest.Join(t, clusterDir, "test-cluster", "d5fe8c42-8c6d-4e95-87a5-1fa04110a153", "58991a8e-a87f-4701-8313-b6390bf3525c")
+	raw, err := os.ReadFile(filepath.Join(clusterDir, "trusted", "58991a8e-a87f-4701-8313-b6390bf3525c.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestExternalPeerIngressPreservesStreamingAndTrust(t *testing.T) {
 	if w.Code != http.StatusOK || !w.Flushed || !strings.Contains(w.Body.String(), "data: [DONE]") {
 		t.Fatalf("stream = %d %s", w.Code, w.Body.String())
 	}
-	clustertrusttest.RemovePeerPin(t, clusterDir, "peer")
+	clustertrusttest.RemovePeerPin(t, clusterDir, "58991a8e-a87f-4701-8313-b6390bf3525c")
 	w = httptest.NewRecorder()
 	p.handleClusterIngress(w, request())
 	if w.Code != http.StatusForbidden || requests.Load() != 1 {

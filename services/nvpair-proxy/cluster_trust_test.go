@@ -82,9 +82,9 @@ func TestResolveCandidates_RejectsUnpinnedClusteredPeer(t *testing.T) {
 // without the principal, or without a pin for it, the entry stays a plain manual
 // target.
 func TestManualPairedPeerRoutesOverMTLS(t *testing.T) {
-	const peerUUID = "principal-vpn-peer"
+	const peerUUID = "58991a8e-a87f-4701-8313-b6390bf3525c"
 	clusterDir := filepath.Join(t.TempDir(), "cluster")
-	clustertrusttest.Join(t, clusterDir, "cluster-xyz", "principal-self", peerUUID)
+	clustertrusttest.Join(t, clusterDir, "cluster-xyz", "d5fe8c42-8c6d-4e95-87a5-1fa04110a153", peerUUID)
 
 	for _, tc := range []struct {
 		name        string
@@ -93,7 +93,7 @@ func TestManualPairedPeerRoutesOverMTLS(t *testing.T) {
 		wantPeer    string
 	}{
 		{name: "pinned", clusterUUID: peerUUID, wantScheme: "https", wantPeer: peerUUID},
-		{name: "unpinned", clusterUUID: "principal-stranger", wantScheme: "http"},
+		{name: "unpinned", clusterUUID: "639e701d-20f8-40a4-8e8f-1348de105e8f", wantScheme: "http"},
 		{name: "plain", wantScheme: "http"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
